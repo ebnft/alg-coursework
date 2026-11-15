@@ -5,51 +5,73 @@
 //  Created by k on 07.11.2026.
 //
 
-enum FloydWarshall {
-    public static func makeDistanceMatrix(for graph: Graph) -> [[UInt?]] {
-        // выглядит страшно но тут типа ээ будет двумерный массив из nil
+struct FloydWarshall {
+    private(set) var matrix: [[UInt?]]
+    private var next: [[Int?]]
+
+    init(for graph: Graph) {
         let n = Int(graph.vertexCount)
-        var matrix = [[UInt?]](
+        matrix = [[UInt?]](
             repeating: [UInt?](repeating: nil, count: n),
             count: n
         )
-        
-        for i in 0..<Int(graph.vertexCount) {
-            matrix[i][i] = UInt(0);
+        next = [[Int?]](
+            repeating: [Int?](repeating: nil, count: n),
+            count: n
+        )
+
+        for i in 0..<n {
+            matrix[i][i] = 0
+            next[i][i] = i
         }
-        
+
         for edge in graph.edges {
-            let from = Int(edge.from);
-            let to = Int(edge.to);
-            
-            matrix[from][to] = min(
-                matrix[from][to] ?? edge.weight,
-                edge.weight
-            )
+            let from = Int(edge.from)
+            let to = Int(edge.to)
+            if let distance = matrix[from][to], distance <= edge.weight { continue }
+
+            matrix[from][to] = edge.weight
+            next[from][to] = to
         }
-        
+    }
+
+    mutating func run() {
         for k in matrix.indices {
+            let distancesFromK = matrix[k]
             for i in matrix.indices {
-                for j in matrix.indices {
-                    guard let ik = matrix[i][k], let kj = matrix[k][j] else {
-                        continue
-                    }
+                guard let ik = matrix[i][k] else { continue }
+                let firstStep = next[i][k]
 
-                    let candidate = ik.addingReportingOverflow(kj)
+                for j in distancesFromK.indices {
+                    guard let kj = distancesFromK[j] else { continue }
+                    let (candidate, overflow) = ik.addingReportingOverflow(kj)
+                    if overflow { continue }
+                    if let distance = matrix[i][j], distance <= candidate { continue }
 
-                    if candidate.overflow {
-                        continue
-                    }
-
-                    if let current = matrix[i][j] {
-                        matrix[i][j] = min(current, candidate.partialValue)
-                    } else {
-                        matrix[i][j] = candidate.partialValue
-                    }
+                    matrix[i][j] = candidate
+                    next[i][j] = firstStep
                 }
             }
         }
-        
-        return matrix;
+    }
+
+    func path(from start: Int, to goal: Int) -> [Int]? {
+        guard next.indices.contains(start), next.indices.contains(goal) else { return nil }
+        guard next[start][goal] != nil else { return nil }
+
+        var path = [start]
+        var vertex = start
+        while vertex != goal {
+            guard let step = next[vertex][goal] else { return nil }
+            path.append(step)
+            vertex = step
+        }
+        return path
+    }
+
+    public static func makeDistanceMatrix(for graph: Graph) -> [[UInt?]] {
+        var floydWarshall = FloydWarshall(for: graph)
+        floydWarshall.run()
+        return floydWarshall.matrix
     }
 }
